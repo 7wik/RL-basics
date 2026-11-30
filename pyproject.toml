@@ -1,0 +1,25 @@
+[project]
+name = "rl-basics"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "7wik", email = "ksairam.satwik.eee14@itbhu.ac.in" }
+]
+requires-python = ">=3.11"
+dependencies = [
+    "gymnasium[toy-text]>=1.4.0",
+    "matplotlib>=3.11.2",
+    "numpy>=2.4.6",
+    "torch>=2.15.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.11.29,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "ipykernel>=7.4.0",
+    "pytest>=9.2.0",
+]
