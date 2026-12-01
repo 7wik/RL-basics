@@ -26,7 +26,7 @@ uv run pytest tests/test_bandits.py -v   # work one step at a time
 | 5 | TD(0), SARSA vs. Q-learning | `td.py` | CliffWalking | [ ] |
 | 6 | Expected SARSA, Double Q-learning, n-step TD | `td.py` | CliffWalking | [ ] |
 | 7 | Function approximation → DQN (replay buffer, target net) | `dqn.py` | CartPole | [ ] |
-| 8 | Policy gradient: REINFORCE, with and without a baseline | `policy_gradient.py` | CartPole | [ ] |
+| 8 | Policy gradient: REINFORCE in pure numpy (Karpathy-style backprop + RMSProp) | `policy_gradient.py` | CartPole | [ ] |
 
 `experiments/` is for your own scripts that run an algorithm and plot learning
 curves (e.g. reproduce Sutton & Barto fig 2.2 for bandits, example 6.6 for the cliff).
