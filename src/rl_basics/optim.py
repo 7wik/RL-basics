@@ -1,0 +1,32 @@
+"""Optimizers for numpy parameter dicts, shared by ppo.py and dqn_np.py.
+
+Adam (Kingma & Ba 2014), per parameter, t = number of steps so far:
+
+    m <- b1 m + (1 - b1) g          (momentum: running average of the gradient)
+    v <- b2 v + (1 - b2) g^2        (your RMSProp cache: running average of g^2)
+    m_hat = m / (1 - b1^t)          (bias correction: m and v start at 0, so early
+    v_hat = v / (1 - b2^t)           averages are too small; this undoes that)
+    param -= lr * m_hat / (sqrt(v_hat) + eps)
+
+Every weight moves about lr per step, whatever the scale of its gradient (that's
+the RMSProp part), and in a direction smoothed over recent steps (momentum).
+
+Test: uv run pytest tests/test_optim.py
+"""
+
+import numpy as np  # noqa: F401
+
+
+class Adam:
+    """Adam optimizer for a dict of numpy arrays. step() MINIMIZES: params -= ...
+
+    Keep one m and one v per parameter (zeros, same shapes) and a step counter t.
+    To maximize something (PPO's actor), pass the negative gradient.
+    """
+
+    def __init__(self, params: dict, lr: float = 3e-4, beta1=0.9, beta2=0.999, eps=1e-8):
+        raise NotImplementedError
+
+    def step(self, params: dict, grads: dict) -> None:
+        """Update params in place."""
+        raise NotImplementedError
