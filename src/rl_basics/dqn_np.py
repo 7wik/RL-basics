@@ -163,6 +163,7 @@ def train_dqn(env, total_steps=50_000, gamma=0.99, lr=5e-4, batch_size=64,
     eps_diff = (eps_start-eps_end)/eps_decay_steps
     done = False
     n_episodes = 0
+    adam = Adam(model, lr=lr)
 
     def epsilon_greedy(q_values, epsilon, rng):
         if rng.random() < epsilon:
@@ -195,10 +196,13 @@ def train_dqn(env, total_steps=50_000, gamma=0.99, lr=5e-4, batch_size=64,
             target_batch = td_targets(q_batch_next, r_batch, terminated_batch, gamma)
             _, dQ = td_loss_grad(q_batch_pred, a_batch, target_batch)
             dW = q_backward(model, h_batch, x_batch, dQ)
-            for k, grad in dW.items():
-                model[k] -= dW[k]*lr
+            adam.step(model, dW)
+            # below is naive-SGD udpate
+            # for k, _ in dW.items():
+            #     model[k] -= dW[k]*lr
                 # model["W2"] -= dW["W2"]*lr
         eps = max(eps-eps_diff, eps_end)
+
 
     return model, episode_returns
 

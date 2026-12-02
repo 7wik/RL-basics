@@ -25,8 +25,23 @@ class Adam:
     """
 
     def __init__(self, params: dict, lr: float = 3e-4, beta1=0.9, beta2=0.999, eps=1e-8):
-        raise NotImplementedError
+        self.lr = lr
+        self.beta1 = beta1
+        self.beta2 = beta2
+        self.eps = eps
+        self.m = {p: np.zeros_like(v) for p, v in params.items()}
+        self.v= {p: np.zeros_like(v) for p, v in params.items()}
+        self.t = 0
 
     def step(self, params: dict, grads: dict) -> None:
         """Update params in place."""
-        raise NotImplementedError
+        self.t += 1
+        for p, g in grads.items():
+            self.m[p] = self.beta1*self.m[p] + (1-self.beta1)*g
+            self.v[p] = self.beta2*self.v[p] + (1-self.beta2)*(g**2)
+            mhat = self.m[p]/(1-self.beta1**self.t)
+            vhat = self.v[p]/(1-self.beta2**self.t)
+            params[p] -= self.lr * mhat/(np.sqrt(vhat) + +self.eps)
+
+            
+
