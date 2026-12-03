@@ -50,6 +50,7 @@ Test:    uv run pytest tests/test_policy_gradient.py
 """
 
 import numpy as np
+from rl_basics.optim import Adam
 
 
 def sigmoid(x):
@@ -134,6 +135,7 @@ def reinforce(env, n_episodes=1000, gamma=0.99, lr=1e-2, hidden=32, batch_size=1
     ps = []
     ys = []
     gs = []
+    adam = Adam(model, lr=lr)
     for i in range(n_episodes):
         s, _ = env.reset(seed=seed+i)
         done = False
@@ -168,10 +170,11 @@ def reinforce(env, n_episodes=1000, gamma=0.99, lr=1e-2, hidden=32, batch_size=1
             if baseline:
                 G_ = (G_ - G_.mean()) / (G_.std() + 1e-8)
             epdlogp = dlogps*G_
-            n_steps = len(epdlogp)
+            # n_steps = len(epdlogp)
             dw = policy_backward(model, hs, xs, epdlogp)
-            model["W1"] += lr*dw["W1"]/n_steps
-            model["W2"] += lr*dw["W2"]/n_steps
+            # model["W1"] += lr*dw["W1"]/n_steps
+            # model["W2"] += lr*dw["W2"]/n_steps
+            adam.step(model, {k: -v for k, v in dw.items()})
             xs = []
             hs = []
             rs = []

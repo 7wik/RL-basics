@@ -88,18 +88,33 @@ from rl_basics.policy_gradient import init_model, policy_backward, policy_forwar
 def init_critic(obs_dim: int, hidden: int, rng: np.random.Generator) -> dict:
     """{"W1": (hidden, obs_dim), "b1": (hidden,), "W2": (hidden,), "b2": (1,)}.
     Weights Gaussian scaled by 1/sqrt(fan_in), biases zero."""
-    raise NotImplementedError
+    w1 = rng.standard_normal((obs_dim, hidden))/np.sqrt(obs_dim)
+    w2 = rng.standard_normal((hidden, ))/np.sqrt(hidden)
+    b1 = np.zeros((hidden, ))
+    b2 = np.zeros((1,))
+    return {"W1": w1, "W2": w2, "b1": b1, "b2": b2}
 
 
 def critic_forward(critic: dict, X: np.ndarray):
     """X (B, obs_dim) -> (v (B,), h (B, hidden))."""
-    raise NotImplementedError
+    h = np.maximum(X @ critic["W1"] + critic["b1"], 0)
+    out = h @ critic["W2"] + critic["b2"]
+    return out, h
+
 
 
 def critic_backward(critic: dict, h: np.ndarray, X: np.ndarray, dv: np.ndarray) -> dict:
     """Gradient of sum_i dv[i] * v_i for every parameter (same keys and shapes as critic).
     Like policy_backward, plus the two biases."""
-    raise NotImplementedError
+    # dv -> B,
+    # h -> B, hidden
+    dw2 =  h.T @ dv # hidden x 1
+    db2 = dv.sum(axis=0)
+    dh = np.outer(dv, critic["W2"]) # (b,) x (h,) -> (b, h)
+    dh[h<=0] = 0
+    dw1 = np.dot(X.T, dh)
+    db1 = dh.sum(axis=0)
+    return {"W1": dw1, "W2": dw2, "b1": db1, "b2": db2}
 
 
 def compute_gae(rewards, values, next_values, terminateds, dones, gamma=0.99, lam=0.95):
@@ -108,14 +123,36 @@ def compute_gae(rewards, values, next_values, terminateds, dones, gamma=0.99, la
     values[t] = V(s_t);  next_values[t] = V(s_{t+1}), the real next observation.
     returns = advantages + values.
     """
-    raise NotImplementedError
+
+    # delta_t = r_t + gamma * V(s_{t+1}) * (1 - terminated_t) - V(s_t)     (TD error)
+    # A_t     = delta_t + gamma * lam * (1 - done_t) * A_{t+1}             (computed backwards)
+    
+    T = len(rewards)
+    adv = np.zeros((T))
+    gae = 0
+    for i in reversed(range(T)):
+        delta = rewards[i] + gamma*next_values[i]*(1-terminateds[i]) - values[i]
+        gae = delta + gamma*lam*(1-dones[i])*gae
+        adv[i] = gae
+    return adv, adv+values
 
 
 def clipped_objective(new_logp: np.ndarray, old_logp: np.ndarray, advantages: np.ndarray,
                       clip_eps: float = 0.2):
     """Returns (L_clip, dL_dnew_logp): the mean clipped objective (to MAXIMIZE) and its
     gradient with respect to each new_logp[i] (already including the 1/N of the mean)."""
-    raise NotImplementedError
+    N = len(new_logp)
+    ratio = np.exp(new_logp - old_logp)
+    part1 = ratio*advantages
+    part2 = (np.clip(ratio, 1-clip_eps, 1+clip_eps))*advantages
+    unclipped = part1 <= part2
+    grad = unclipped * ratio * advantages/N
+    L_clip = np.minimum(part1, part2).mean()
+    return L_clip, grad
+
+
+
+
 
 
 def train_ppo(env, total_steps=100_000, n_steps=2048, n_epochs=10, minibatch_size=64,
@@ -126,4 +163,70 @@ def train_ppo(env, total_steps=100_000, n_steps=2048, n_epochs=10, minibatch_siz
     rng = np.random.default_rng(seed) for init, action sampling and minibatch shuffling;
     env.reset(seed=seed) at the start and env.reset(seed=seed + episode) after each episode.
     """
-    raise NotImplementedError
+    rng = np.random.default_rng(seed)
+    obs_dim = env.observation_space.shape[0]
+    actor = init_model(obs_dim, hidden, rng)
+    critic = init_critic(obs_dim, hidden, rng)
+    adam_actor = Adam(actor, lr=actor_lr)
+    adam_critic = Adam(critic, lr=critic_lr)
+
+    s, _ = env.reset(seed=seed)
+    episode, ep_return = 0, 0.0
+    episode_returns = []
+
+    for update in range(total_steps // n_steps):
+        # ---- 1. collect n_steps transitions with the current policy ----
+        obs, actions, old_logp, rewards, next_obs, terms, dones = [], [], [], [], [], [], []
+        for _ in range(n_steps):
+            p, _ = policy_forward(actor, s)
+            a = 1 if rng.random() < p else 0
+            s2, r, terminated, truncated, _ = env.step(a)
+
+            obs.append(s)
+            actions.append(a)
+            old_logp.append(np.log(p) if a == 1 else np.log(1 - p))
+            rewards.append(r)
+            next_obs.append(s2)            # real next obs, even on truncation
+            terms.append(float(terminated))
+            dones.append(float(terminated or truncated))
+
+            ep_return += r
+            if terminated or truncated:
+                episode_returns.append(ep_return)
+                episode += 1
+                ep_return = 0.0
+                s, _ = env.reset(seed=seed + episode)
+            else:
+                s = s2
+
+        obs, next_obs = np.array(obs), np.array(next_obs)
+        actions, old_logp = np.array(actions), np.array(old_logp)
+        rewards, terms, dones = np.array(rewards), np.array(terms), np.array(dones)
+
+        # ---- 2. advantages and critic targets ----
+        values = critic_forward(critic, obs)[0]
+        next_values = critic_forward(critic, next_obs)[0]
+        adv, returns = compute_gae(rewards, values, next_values, terms, dones, gamma, lam)
+
+        # ---- 3. several epochs of minibatch updates on this rollout ----
+        for epoch in range(n_epochs):
+            idx = rng.permutation(n_steps)
+            for start in range(0, n_steps, minibatch_size):
+                mb = idx[start:start + minibatch_size]
+                X, a = obs[mb], actions[mb]
+                A = (adv[mb] - adv[mb].mean()) / (adv[mb].std() + 1e-8)
+
+                # actor: maximize the clipped objective
+                p, h = policy_forward(actor, X)
+                new_logp = np.where(a == 1, np.log(p), np.log(1 - p))
+                _, dL_dlogp = clipped_objective(new_logp, old_logp[mb], A, clip_eps)
+                dlogit = dL_dlogp * (a - p)
+                g = policy_backward(actor, h, X, dlogit)
+                adam_actor.step(actor, {k: -v for k, v in g.items()})
+
+                # critic: minimize mean((V - returns)^2)
+                v, hc = critic_forward(critic, X)
+                dv = 2 * (v - returns[mb]) / len(mb)
+                adam_critic.step(critic, critic_backward(critic, hc, X, dv))
+
+    return actor, critic, episode_returns
