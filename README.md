@@ -28,6 +28,7 @@ uv run pytest tests/test_bandits.py -v   # work one step at a time
 | 7 | Function approximation → DQN (replay buffer, target net); then again in numpy | `dqn.py`, `dqn_np.py` | CartPole | [ ] |
 | 8 | Policy gradient: REINFORCE in pure numpy (Karpathy-style backprop + RMSProp) | `policy_gradient.py` | CartPole | [ ] |
 | 9 | PPO in numpy: critic, GAE, clipped objective, Adam | `ppo.py` | CartPole | [ ] |
+| 10 | GRPO in numpy: group-relative advantages, KL to a reference policy, on a toy verifiable-reward task | `grpo.py` | a + b (RLVR toy) | [ ] |
 
 `experiments/` is for your own scripts that run an algorithm and plot learning
 curves (e.g. reproduce Sutton & Barto fig 2.2 for bandits, example 6.6 for the cliff).
